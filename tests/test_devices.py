@@ -267,3 +267,16 @@ def test_check_republishes_only_when_something_changed(tmp_path, monkeypatch) ->
     flag.unlink()
     assert main(["devices", "check"]) == 1   # verified -> contradicted: publish
     assert len(calls) == 2
+
+
+def test_a_local_probe_exiting_255_is_unknown_not_contradicted(dmap) -> None:
+    # The Nothing Phone is a --local device probed over adb. Off the tailnet,
+    # its probes must read "could not ask", not three broken duties (11-19).
+    dmap.put_device(Device(name="cbrain1", kind="phone", local=True))
+    off = Duty(id="cbrain1/a", device="cbrain1", title="a",
+               probe={"type": "command", "command": "echo no route to the phone; exit 255"})
+    wrong = Duty(id="cbrain1/b", device="cbrain1", title="b",
+                 probe={"type": "command", "command": "exit 1"})
+    result = probe(off, dmap)
+    assert result["state"] == "unknown" and "no route to the phone" in result["detail"]
+    assert probe(wrong, dmap)["state"] == "contradicted"

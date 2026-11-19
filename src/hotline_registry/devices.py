@@ -58,6 +58,11 @@ SSH_TIMEOUT = 15.0
 # ssh's own exit status when it could not connect or authenticate, as opposed to
 # the remote command's exit status. Only this one means "could not ask".
 SSH_FAILED = 255
+# A --local device whose probes reach it some other way (the Nothing Phone over
+# adb) has no ssh to fail, so its probe says "could not ask" with this same
+# status. Without it a phone that was merely off the tailnet read as three
+# contradicted duties (11-19).
+UNREACHABLE = SSH_FAILED
 
 # Units every Linux box runs, which are nobody's duty. `discover` hides them so
 # what is left is the work somebody actually set up.
@@ -276,7 +281,9 @@ def run_on(device: Device, command: str, timeout: float = SSH_TIMEOUT) -> tuple[
     except OSError as exc:
         raise Unreachable(f"could not run a probe on {device.name}: {exc}") from exc
     output = (done.stdout + done.stderr).strip()
-    if not is_here(device) and done.returncode == SSH_FAILED:
+    if done.returncode == SSH_FAILED:
+        if is_here(device):
+            raise Unreachable(f"probe could not reach {device.name}: {output[-200:] or 'no detail'}")
         raise Unreachable(f"ssh to {device.ssh} failed: {output[-200:] or 'no detail'}")
     return done.returncode, output
 
