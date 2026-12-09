@@ -375,6 +375,12 @@ def check(dmap: DeviceMap, devices: Iterable[str] = (), runner: Runner = run_on)
 def discover(dmap: DeviceMap, name: str, runner: Runner = run_on) -> list[str]:
     """Running units on the device that no duty on it claims."""
     device = dmap.device(name)
+    if device.local and device.name != socket.gethostname().lower():
+        # A --local device other than this host (the Nothing Phone over adb, the
+        # projector) is probed *from* here, so `run_on` runs the listing here
+        # too: on 12-09 `discover cbrain1` printed archserver's 44 units as the
+        # phone's. It has no systemd of its own to list.
+        raise Unreachable(f"{device.name} is probed from this host and has no systemd units to list")
     found: list[str] = []
     for scope in ("--user ", ""):
         cmd = (f"systemctl {scope}list-units --type=service,timer --state=running,waiting "
@@ -384,9 +390,14 @@ def discover(dmap: DeviceMap, name: str, runner: Runner = run_on) -> list[str]:
             unit = line.split()[0] if line.split() else ""
             if unit and not unit.startswith(BASE_UNITS):
                 found.append(("user " if scope else "system ") + unit)
+    # A probe may name its unit without the suffix ("suit-studio"), which
+    # systemctl accepts but list-units never prints; without this the claimed
+    # unit was reported as unclaimed (12-09).
     claimed = {
-        str((d.probe or {}).get("unit")) for d in dmap.duties_of(device.name)
+        u if "." in u else u + ".service"
+        for d in dmap.duties_of(device.name)
         if (d.probe or {}).get("type") == "unit"
+        for u in [str((d.probe or {}).get("unit"))]
     }
     return sorted({f for f in found if f.split(" ", 1)[1] not in claimed})
 

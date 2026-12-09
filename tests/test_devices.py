@@ -186,6 +186,25 @@ def test_discover_hides_base_units_and_claimed_ones(dmap) -> None:
     assert discover(dmap, "pigion", runner=boxes) == ["system apache2.service", "user guarana.service"]
 
 
+def test_discover_matches_a_unit_claimed_without_its_suffix(dmap) -> None:
+    dmap.claim(Duty(id="pigion/g", device="pigion", title="g",
+                    probe={"type": "unit", "unit": "guarana"}))
+    boxes = FakeBoxes({"pigion": lambda c: (0, "guarana.service loaded active running y\n"
+                                                  if "--user" in c else "")})
+    assert discover(dmap, "pigion", runner=boxes) == []
+
+
+def test_discover_refuses_a_local_device_that_is_not_this_host(dmap, monkeypatch) -> None:
+    import socket
+    from hotline_registry.devices import Device, Unreachable
+    monkeypatch.setattr(socket, "gethostname", lambda: "archserver")
+    dmap.put_device(Device(name="cbrain1", kind="phone", local=True))
+    ran: list[str] = []
+    with pytest.raises(Unreachable):
+        discover(dmap, "cbrain1", runner=lambda d, c: ran.append(c) or (0, ""))
+    assert ran == []
+
+
 # ---- the admin channel ----------------------------------------------------
 
 
