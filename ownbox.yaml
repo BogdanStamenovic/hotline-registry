@@ -14,3 +14,6 @@ install:
   remove: []
 command:
   linux: .venv/bin/hotline-registry
+
+dependencies:
+  - python
